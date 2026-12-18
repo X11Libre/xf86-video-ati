@@ -30,7 +30,7 @@
 #include <sys/ioctl.h>
 #include <time.h>
 #include "cursorstr.h"
-#include "damagestr.h"
+#include "damage.h"
 #include "inputstr.h"
 #include "list.h"
 #include "micmap.h"
@@ -564,16 +564,17 @@ static void
 radeon_screen_damage_report(DamagePtr damage, RegionPtr region, void *closure)
 {
 	drmmode_crtc_private_ptr drmmode_crtc = closure;
+	RegionPtr damage_region = DamageRegion(damage);
 
 	if (drmmode_crtc->ignore_damage) {
-		RegionEmpty(&damage->damage);
+		RegionEmpty(damage_region);
 		drmmode_crtc->ignore_damage = FALSE;
 		return;
 	}
 
 	/* Only keep track of the extents */
-	RegionUninit(&damage->damage);
-	damage->damage.data = NULL;
+	RegionUninit(damage_region);
+	damage_region->data = NULL;
 }
 
 static void
@@ -869,6 +870,13 @@ drmmode_set_mode_major(xf86CrtcPtr crtc, DisplayModePtr mode,
 			    info->shadow_primary)) {
 			drmmode_crtc_scanout_update(crtc, mode, scanout_id,
 						    &fb, &x, &y);
+		}
+
+		/* GPU screens have no root window to fall back to */
+		if (!fb && pScreen->isGPU) {
+			xf86DrvMsg(pScrn->scrnIndex, X_ERROR,
+				   "no shared pixmap to scan out, not setting mode\n");
+			goto done;
 		}
 
 		if (!fb)
